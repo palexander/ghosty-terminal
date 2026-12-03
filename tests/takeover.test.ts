@@ -187,6 +187,7 @@ afterEach(() => {
 
 function harness(options: {
   enabled?: boolean;
+  showHeaderButton?: boolean;
   startEndpoint?: typeof startLaunchEndpoint;
   terminalIds?: () => string[];
 } = {}): Harness {
@@ -208,7 +209,10 @@ function harness(options: {
       return {};
     },
   } as unknown as SessionManager;
-  const values = { ...terminalSettings.schema.parse({}), takeoverPaseoTerminal: options.enabled ?? true };
+  const values = terminalSettings.schema.parse({
+    showHeaderButton: options.showHeaderButton,
+    takeoverPaseoTerminal: options.enabled ?? true,
+  });
   const broker = new TakeoverBroker();
   const warnings: string[] = [];
   const dispose = registerTakeover(server, sessions, async () => values, {
@@ -229,6 +233,12 @@ describe("registerTakeover hook", () => {
   it("does nothing while the setting is off (the default)", async () => {
     expect(terminalSettings.schema.parse({}).takeoverPaseoTerminal).toBe(false);
     const h = harness({ enabled: false });
+    h.broker.addViewer(WORKSPACE, () => {});
+    expect(await h.hook({ request: terminalRequest() }, h.context)).toBeUndefined();
+  });
+
+  it("pauses takeover when the header button is hidden", async () => {
+    const h = harness({ showHeaderButton: false });
     h.broker.addViewer(WORKSPACE, () => {});
     expect(await h.hook({ request: terminalRequest() }, h.context)).toBeUndefined();
   });

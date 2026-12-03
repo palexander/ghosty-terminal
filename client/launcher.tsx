@@ -7,7 +7,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect } from "react";
-import { terminalSettings } from "../shared/settings";
+import { headerButtonVisibility, terminalSettings } from "../shared/settings";
 import { GHOSTTY_ICON } from "./icon";
 import { TakeoverWatch } from "./takeover";
 
@@ -37,7 +37,7 @@ function AutoOpen({ workspaceId }: { workspaceId: string }) {
   const settings = useSettings(terminalSettings);
   const layout = useWorkspaceLayout(workspaceId);
   const known = useWorkspace(workspaceId, (workspace) => workspace.id) !== null;
-  const enabled = settings.status === "ready" && settings.values.autoOpen;
+  const enabled = settings.status === "ready" && settings.values.showHeaderButton && settings.values.autoOpen;
 
   useEffect(() => {
     if (!enabled || !known || autoOpenDecided.has(workspaceId)) return;
@@ -126,7 +126,14 @@ function trackWorkspaces(
  * and the `/ghostty` slash command. Also hosts the optional automatic first terminal.
  */
 export function registerLauncher(client: PluginClientContext): PluginCleanup {
-  const buttons = new Map<string, { remove(): void }>();
+  const buttons = new Map<string, ReturnType<PluginClientContext["addHeaderButton"]>>();
+  let visible = false;
+  const visibility = client.subscribe(headerButtonVisibility, {}, (next) => {
+    if (visible === next) return;
+    visible = next;
+    for (const button of buttons.values()) button.update({ visible });
+  });
+  visibility.ready.catch((cause) => console.warn("Could not watch the Ghostty header setting", cause));
 
   const stopTracking = trackWorkspaces(
     client,
@@ -141,6 +148,7 @@ export function registerLauncher(client: PluginClientContext): PluginCleanup {
             button: {
               title: "New Ghostty terminal",
               icon: LauncherIcon,
+              visible,
               behavior: {
                 kind: "action",
                 onPress: () => {
@@ -177,6 +185,7 @@ export function registerLauncher(client: PluginClientContext): PluginCleanup {
   });
 
   return () => {
+    visibility();
     stopTracking();
     removeSlash();
     removeCommand();

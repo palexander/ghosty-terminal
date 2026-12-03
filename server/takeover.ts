@@ -412,7 +412,8 @@ export function registerTakeover(
   const removeHook = server.addHook("terminal.create.before", async ({ request }, context) => {
     if (disposed || !isTakeoverCandidate(request)) return;
     try {
-      if (!(await readValues()).takeoverPaseoTerminal) return;
+      const values = await readValues();
+      if (!values.showHeaderButton || !values.takeoverPaseoTerminal) return;
       if (!broker.hasViewer(request.workspaceId)) return;
       const listening = await getEndpoint();
       if (!listening) return;

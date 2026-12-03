@@ -127,7 +127,7 @@ Turn on **Settings -> Terminal -> Shell -> Open Paseo's Terminal button as Ghost
 - **When it stays Paseo's terminal:** the plugin only wraps a terminal while a client that can show Ghostty (the desktop or web app) has that workspace's header on screen. If the endpoint cannot start, no client is watching, or the token is not accepted within 5 seconds, the script runs the original command in place, so the Paseo terminal works as usual.
 - **Several clients:** every client with the workspace on screen opens a tab for the launch. Only the first to claim it keeps its tab. The others close theirs.
 - **Paseo's own tab:** the daemon tries to learn which Paseo terminal the launch replaced. When it can, a client closes that tab if Paseo still shows it after the script exits. When it cannot (the lookup times out, or several terminals appeared at once), the exited Paseo tab stays until you close it.
-- **Limits:** Paseo's own Terminal button keeps its xterm.js terminal on clients without the workspace on screen and on mobile. The takeover needs the workspace header (and its Ghostty header button) to be mounted, which is how the plugin knows a client can show the tab.
+- **Limits:** Paseo's own Terminal button keeps its xterm.js terminal on clients without the workspace on screen and on mobile. To hide the Ghostty header button, turn off **Show Ghostty in the workspace header** in **Settings → Plugins → Ghostty Terminal → Terminal**. This pauses takeovers and auto-open. Ghostty stays available in the Explorer and Command Center.
 
 ---
 

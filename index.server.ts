@@ -6,7 +6,7 @@ import { resolveLink } from "./server/links";
 import { SessionManager } from "./server/sessions";
 import { autoShellId, detectShells } from "./server/shells";
 import { registerTakeover } from "./server/takeover";
-import { terminalSettings, type TerminalSettings } from "./shared/settings";
+import { headerButtonVisibility, terminalSettings, type TerminalSettings } from "./shared/settings";
 import {
   terminalAttachmentSearch,
   terminalCapture,
@@ -30,6 +30,26 @@ export default function contribute(server: PluginServerContext) {
     const state = await settings.read();
     return state.status === "ready" ? state.values : DEFAULT_SETTINGS;
   };
+  server.handle(headerButtonVisibility, async (_input, { push, signal }) => {
+    let changed = false;
+    const unsubscribe = settings.subscribe((state) => {
+      changed = true;
+      if (!signal.aborted) return push(state.status !== "ready" || state.values.showHeaderButton);
+    });
+    try {
+      const initial = await settings.read();
+      if (!changed && !signal.aborted) {
+        await push(initial.status !== "ready" || initial.values.showHeaderButton);
+      }
+      if (!signal.aborted) {
+        await new Promise<void>((resolve) => {
+          signal.addEventListener("abort", () => resolve(), { once: true });
+        });
+      }
+    } finally {
+      unsubscribe();
+    }
+  });
   const notify = async (input: PluginNotificationSendInput) => {
     try {
       await server.notifications.send(input);

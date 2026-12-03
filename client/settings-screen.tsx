@@ -262,6 +262,7 @@ function TerminalControls({ settings, theme }: { settings: ReadySettings; theme:
   );
 
   const changeShell = useCallback((shell: string) => saveField("shell", shell), [saveField]);
+  const changeHeaderButton = useCallback((value: boolean) => saveField("showHeaderButton", value), [saveField]);
   const changeAutoOpen = useCallback((autoOpen: boolean) => saveField("autoOpen", autoOpen), [saveField]);
   const changeTakeover = useCallback(
     (takeoverPaseoTerminal: boolean) => saveField("takeoverPaseoTerminal", takeoverPaseoTerminal),
@@ -470,17 +471,24 @@ function TerminalControls({ settings, theme }: { settings: ReadySettings; theme:
             />
           ) : null}
           <SettingsSwitch
+            label="Show Ghostty in the workspace header"
+            hint="Hiding the button pauses auto-open and Terminal button takeover. You can still open Ghostty from the Explorer."
+            value={values.showHeaderButton}
+            disabled={settings.saving}
+            onValueChange={changeHeaderButton}
+          />
+          <SettingsSwitch
             label="Open a Ghostty terminal when a workspace is shown"
             hint="Once per workspace each session. A workspace that already has one is left alone."
             value={values.autoOpen}
-            disabled={settings.saving}
+            disabled={settings.saving || !values.showHeaderButton}
             onValueChange={changeAutoOpen}
           />
           <SettingsSwitch
             label="Open Paseo's Terminal button as Ghostty"
             hint="Terminals started from Paseo (its Terminal button, the CLI and the SDK) open as a Ghostty tab when that workspace is on screen in the desktop or web app. Otherwise the Paseo terminal opens as usual. Agent, script and worktree terminals never change. Set PASEO_GHOSTTY_BYPASS=1 in a terminal's environment to keep it Paseo's."
             value={values.takeoverPaseoTerminal}
-            disabled={settings.saving}
+            disabled={settings.saving || !values.showHeaderButton}
             onValueChange={changeTakeover}
           />
         </SettingsCard>
