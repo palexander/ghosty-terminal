@@ -26,7 +26,6 @@ import {
   probeClientFonts,
   terminalFontConfig,
 } from "./fonts";
-import { workspaceLayoutSupported } from "./open-file";
 
 type Theme = PluginSurfaceProps["theme"];
 type ReadySettings = Extract<SettingsState<typeof terminalSettings.schema>, { status: "ready" }>;
@@ -472,22 +471,14 @@ function TerminalControls({ settings, theme }: { settings: ReadySettings; theme:
           ) : null}
           <SettingsSwitch
             label="Open a Ghostty terminal when a workspace is shown"
-            hint={
-              workspaceLayoutSupported
-                ? "Once per workspace each session. A workspace that already has one is left alone."
-                : "Needs Paseo 0.18.3 or later. This client cannot do it."
-            }
+            hint="Once per workspace each session. A workspace that already has one is left alone."
             value={values.autoOpen}
             disabled={settings.saving}
             onValueChange={changeAutoOpen}
           />
           <SettingsSwitch
             label="Open Paseo's Terminal button as Ghostty"
-            hint={
-              workspaceLayoutSupported
-                ? "Terminals started from Paseo (its Terminal button, the CLI and the SDK) open as a Ghostty tab when that workspace is on screen in the desktop or web app. Otherwise the Paseo terminal opens as usual. Agent, script and worktree terminals never change. Set PASEO_GHOSTTY_BYPASS=1 in a terminal's environment to keep it Paseo's."
-                : "Needs Paseo 0.18.3 or later. This client cannot do it."
-            }
+            hint="Terminals started from Paseo (its Terminal button, the CLI and the SDK) open as a Ghostty tab when that workspace is on screen in the desktop or web app. Otherwise the Paseo terminal opens as usual. Agent, script and worktree terminals never change. Set PASEO_GHOSTTY_BYPASS=1 in a terminal's environment to keep it Paseo's."
             value={values.takeoverPaseoTerminal}
             disabled={settings.saving}
             onValueChange={changeTakeover}

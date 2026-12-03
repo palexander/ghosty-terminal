@@ -6,8 +6,9 @@ import {
   useSubscription,
   useTabState,
   useWorkspace,
+  useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
-import { copyText, Icon, useToast } from "@getpaseo/plugin/client/ui";
+import { Icon, useToast } from "@getpaseo/plugin/client/ui";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Platform, Pressable, Text, TextInput, View } from "react-native";
 import { z } from "zod";
@@ -33,7 +34,7 @@ import type { ResolvedFile } from "./file-links";
 import { probeClientFonts, terminalFontConfig, terminalFontKey } from "./fonts";
 import { GHOSTTY_ICON } from "./icon";
 import { trackGhosttyTab, useGhosttySession } from "./integrations";
-import { openFileTarget, useWorkspaceLayout } from "./open-file";
+import { openFileTarget } from "./open-file";
 import { useLaunchClaim } from "./takeover";
 import { createSerialSender } from "./serial-sender";
 import type { FindStatus } from "./terminal-find";
@@ -449,8 +450,7 @@ function WebTerminal({ theme, workspaceId, tab, params }: PluginWorkspacePanelPr
   const [hostFonts, setHostFonts] = useState<string[]>([]);
   const cwd = useWorkspace(workspaceId, (workspace) => workspace.directory);
   const toast = useToast();
-  // The hook exists from Paseo 0.18.3. Whether it does cannot change while the plugin runs.
-  const layout = useWorkspaceLayout ? useWorkspaceLayout(workspaceId) : null;
+  const layout = useWorkspaceLayout(workspaceId);
   const parent = useRef<View>(null);
   const modified = useRef(false);
   const latestTab = useRef(tab);
@@ -558,25 +558,13 @@ function WebTerminal({ theme, workspaceId, tab, params }: PluginWorkspacePanelPr
 
   const openFile = useCallback(
     (file: ResolvedFile, beside: boolean) => {
-      const outcome = (() => {
-        try {
-          return openFileTarget(layout, cwd ?? "", file, beside);
-        } catch (cause) {
-          toast.error(`Could not open ${file.path}: ${messageOf(cause)}`);
-          return null;
+      try {
+        if (!openFileTarget(layout, cwd ?? "", file, beside).opened) {
+          toast.error(`${file.path} is outside this workspace.`);
         }
-      })();
-      if (!outcome || outcome.opened) return;
-      if (outcome.reason === "outside-workspace") {
-        toast.error(`${file.path} is outside this workspace.`);
-        return;
+      } catch (cause) {
+        toast.error(`Could not open ${file.path}: ${messageOf(cause)}`);
       }
-      // Without the layout API (Paseo before 0.18.3) a plugin cannot open a file panel.
-      const where = file.line ? `${file.path}:${file.line}${file.column ? `:${file.column}` : ""}` : file.path;
-      copyText(where).then(
-        () => toast.show(`Copied ${where}. Opening files from the terminal needs Paseo 0.18.3 or later.`),
-        (cause) => toast.error(`Could not copy ${where}: ${messageOf(cause)}`),
-      );
     },
     [layout, cwd, toast],
   );

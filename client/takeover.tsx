@@ -3,6 +3,7 @@ import {
   useRpc,
   useSettings,
   useSubscription,
+  useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { useToast } from "@getpaseo/plugin/client/ui";
 import { useCallback, useRef } from "react";
@@ -11,7 +12,6 @@ import { z } from "zod";
 import { terminalSettings } from "../shared/settings";
 import { LAUNCH_LOST, takeoverClaim, takeoverLaunches, type TakeoverLaunch } from "../shared/takeover";
 import { terminalKill } from "../shared/terminal";
-import { useWorkspaceLayout } from "./open-file";
 
 /** The panel registered in `index.client.tsx`. */
 const PANEL_ID = "terminal";
@@ -113,11 +113,10 @@ function Subscriber({ workspaceId, layout }: { workspaceId: string; layout: Plug
  */
 export function TakeoverWatch({ workspaceId }: { workspaceId: string }) {
   const settings = useSettings(terminalSettings);
-  // The hook exists from Paseo 0.18.3. Whether it does cannot change while the plugin runs.
-  const layout = useWorkspaceLayout ? useWorkspaceLayout(workspaceId) : null;
+  const layout = useWorkspaceLayout(workspaceId);
   const enabled = settings.status === "ready" && settings.values.takeoverPaseoTerminal;
   // The Ghostty panel renders on the web platform only.
-  if (!enabled || !layout || Platform.OS !== "web") return null;
+  if (!enabled || Platform.OS !== "web") return null;
   return <Subscriber workspaceId={workspaceId} layout={layout} />;
 }
 
@@ -163,7 +162,7 @@ const messageOf = (cause: unknown): string => (cause instanceof Error ? cause.me
 export function useLaunchClaim(
   params: unknown,
   tabId: string,
-  layout: PluginWorkspaceLayout | null,
+  layout: PluginWorkspaceLayout,
 ): (freshSessionId: string) => Promise<LaunchOutcome> | null {
   const claimRpc = useRpc(takeoverClaim);
   const killRpc = useRpc(terminalKill);
@@ -183,7 +182,7 @@ export function useLaunchClaim(
       (result): LaunchOutcome => {
         if (result.ok) {
           // A tab closed while the claim ran leaves a shell no tab tracks.
-          if (layout && !layout.get().tabs.some((tab) => tab.id === tabId)) {
+          if (!layout.get().tabs.some((tab) => tab.id === tabId)) {
             killRpc({ sessionId: result.sessionId }).catch(() => {});
             return { kind: "closed" };
           }
@@ -192,7 +191,7 @@ export function useLaunchClaim(
         // The daemon names the same message for every claim that lost.
         if (result.error === undefined || result.error === LAUNCH_LOST) {
           try {
-            layout?.close(tabId);
+            layout.close(tabId);
           } catch {
             // The tab is gone already.
           }

@@ -7,7 +7,7 @@ import type { TerminalSettings } from "../shared/settings";
 import type { LinkContext } from "./links";
 import { expandTerminalKeys, OscEventTracker, stripAnsi } from "./osc-events";
 import { Osc7Tracker } from "./osc7";
-import { loadPty, shellEnvironment, type Pty } from "./pty";
+import { spawnPty, shellEnvironment, type Pty } from "./pty";
 import { ByteRing } from "./ring-buffer";
 import { resolveCommand, resolveShell, type ResolvedShell } from "./shells";
 
@@ -746,7 +746,7 @@ export class SessionManager {
       shell = await resolveShell(settings.values);
     }
     if (this.disposed) throw new Error("The terminal plugin is stopping");
-    const pty = loadPty().spawn(shell.file, shell.args, {
+    const pty = await spawnPty(shell.file, shell.args, {
       name: "xterm-256color",
       cols,
       rows,
@@ -754,6 +754,10 @@ export class SessionManager {
       env: input.env ? { ...shellEnvironment(), ...input.env } : shellEnvironment(),
       encoding: null,
     });
+    if (this.disposed) {
+      pty.kill();
+      throw new Error("The terminal plugin is stopping");
+    }
     const session = new Session(
       {
         id: input.sessionId,

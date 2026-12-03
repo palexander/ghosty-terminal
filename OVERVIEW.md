@@ -1,6 +1,6 @@
 Ghosty Terminal adds a GPU-accelerated terminal panel to Paseo powered by `ghostty-webgpu` (`libghostty-vt` compiled to WebAssembly) over a daemon-hosted `node-pty` session. It renders with WebGPU (with automatic fallback to WebGL2 and Canvas 2D SIMD), supports OpenType font ligatures, Nerd Font icon fallbacks, inline Kitty Graphics images, regex find, clickable file links, live Paseo theme sync, notifications, and MCP agent tools.
 
-Requires Paseo 0.15.0-beta.2 or later (Paseo 0.18.3 or later for opening file links inside Paseo panes, auto-open, and tab-close cleanup). Works on the Paseo desktop and web apps; mobile clients show a notice because the terminal canvas runs in the browser engine.
+Requires Paseo 0.19.0 or later on both the app and the daemon. Works on the Paseo desktop and web apps; mobile clients show a notice because the terminal canvas runs in the browser engine.
 
 ## Setup and supported systems
 
@@ -28,7 +28,7 @@ Requires Paseo 0.15.0-beta.2 or later (Paseo 0.18.3 or later for opening file li
 ## Shell persistence and cleanup
 
 - Shells run on the Paseo daemon host with a 2 MB scrollback ring buffer, so switching workspaces or reloading Paseo re-attaches and replays scrollback without killing the process.
-- Closing a Ghostty tab (on Paseo 0.18.3+) terminates its PTY immediately. Archiving a workspace terminates all Ghostty sessions in that workspace. Detached idle sessions are swept after 6 hours.
+- Closing a Ghostty tab terminates its PTY immediately. Archiving a workspace terminates all Ghostty sessions in that workspace. Detached idle sessions are swept after 6 hours.
 
 ## Data and access
 

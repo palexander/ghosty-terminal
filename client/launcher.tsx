@@ -3,12 +3,12 @@ import {
   type PluginWorkspaceCommandContext,
   useSettings,
   useWorkspace,
+  useWorkspaceLayout,
 } from "@getpaseo/plugin/client";
 import { Icon } from "@getpaseo/plugin/client/ui";
 import { useEffect } from "react";
 import { terminalSettings } from "../shared/settings";
 import { GHOSTTY_ICON } from "./icon";
-import { useWorkspaceLayout, type WorkspaceLayoutHandle } from "./open-file";
 import { TakeoverWatch } from "./takeover";
 
 /** The panel registered in `index.client.tsx`. Paseo qualifies it with the plugin id in layouts. */
@@ -21,40 +21,8 @@ const LIST_RETRY_MAX_MS = 30000;
 
 type PluginCleanup = () => void;
 
-interface LayoutSource {
-  workspaceLayout?(workspaceId: string): WorkspaceLayoutHandle;
-}
-
-/**
- * Opens a Ghostty tab. With the workspace layout API (Paseo 0.18.3 and later) `intent: "new"` adds
- * a tab each time. Without it the deprecated `openPanel` opens the panel, and whether a second call
- * adds another tab is up to the host.
- */
-function openTab(
-  layout: WorkspaceLayoutHandle | undefined,
-  fallback: () => void,
-  intent: "new" | "background",
-): void {
-  if (layout) layout.open({ panelId: PANEL_ID }, { intent });
-  else fallback();
-}
-
-function openNewTerminal(client: PluginClientContext, workspaceId: string): void {
-  const source = client as unknown as LayoutSource;
-  openTab(
-    source.workspaceLayout?.(workspaceId),
-    () => client.openPanel(PANEL_ID, { workspaceId, location: "workspace" }),
-    "new",
-  );
-}
-
 function openFromCommand(context: PluginWorkspaceCommandContext): void {
-  const source = context as unknown as LayoutSource;
-  openTab(
-    source.workspaceLayout?.(context.workspace.id),
-    () => context.openPanel(PANEL_ID, { location: "workspace" }),
-    "new",
-  );
+  context.workspaceLayout.open({ panelId: PANEL_ID }, { intent: "new" });
 }
 
 /** Workspaces that already got their automatic terminal decision in this client session. */
@@ -67,13 +35,12 @@ const autoOpenDecided = new Set<string>();
  */
 function AutoOpen({ workspaceId }: { workspaceId: string }) {
   const settings = useSettings(terminalSettings);
-  // The hook exists from Paseo 0.18.3. Whether it does cannot change while the plugin runs.
-  const layout = useWorkspaceLayout ? useWorkspaceLayout(workspaceId) : null;
+  const layout = useWorkspaceLayout(workspaceId);
   const known = useWorkspace(workspaceId, (workspace) => workspace.id) !== null;
   const enabled = settings.status === "ready" && settings.values.autoOpen;
 
   useEffect(() => {
-    if (!enabled || !known || !layout || autoOpenDecided.has(workspaceId)) return;
+    if (!enabled || !known || autoOpenDecided.has(workspaceId)) return;
     // Give the restored layout a moment to load, so a saved tab is not duplicated.
     const timer = setTimeout(() => {
       if (autoOpenDecided.has(workspaceId)) return;
@@ -81,7 +48,7 @@ function AutoOpen({ workspaceId }: { workspaceId: string }) {
       const hasTab = layout.get().tabs.some((tab) => tab.panelId === QUALIFIED_PANEL_ID);
       if (hasTab) return;
       try {
-        openTab(layout, () => {}, "background");
+        layout.open({ panelId: PANEL_ID }, { intent: "background" });
       } catch (cause) {
         console.warn("Could not open a Ghostty terminal automatically", cause);
       }
@@ -174,7 +141,12 @@ export function registerLauncher(client: PluginClientContext): PluginCleanup {
             button: {
               title: "New Ghostty terminal",
               icon: LauncherIcon,
-              behavior: { kind: "action", onPress: () => openNewTerminal(client, workspaceId) },
+              behavior: {
+                kind: "action",
+                onPress: () => {
+                  client.workspaceLayout(workspaceId).open({ panelId: PANEL_ID }, { intent: "new" });
+                },
+              },
             },
           }),
         );

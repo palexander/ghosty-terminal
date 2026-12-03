@@ -61,13 +61,13 @@ Head-to-head in headless Chrome 152 (Windows 11 x64, Intel Xe-3LPG, Bun 1.4.5, i
 ### From GitHub (recommended)
 
 ```bash
-paseo plugin install git:https://github.com/ABorakati/ghosty-terminal.git
+paseo plugin install https://github.com/palexander/ghosty-terminal.git --ref paul/macos-linux-compat
 ```
 
 ### Local development install
 
 ```bash
-git clone https://github.com/ABorakati/ghosty-terminal.git
+git clone --branch paul/macos-linux-compat https://github.com/palexander/ghosty-terminal.git
 cd ghosty-terminal
 npm install
 paseo plugin install ./
@@ -79,15 +79,16 @@ Reload after local edits:
 paseo plugin reload paseo-ghostty-terminal
 ```
 
-> **Requirements:** Paseo `>= 0.15.0-beta.2` (Paseo `>= 0.18.3` recommended for workspace layout APIs: opening file links inside Paseo panes, auto-open, and immediate PTY cleanup on tab close).
+> **Requirements:** Paseo 0.19.0 or later on both the app and the daemon.
 
 ### What installation runs
 
-Paseo runs the three commands in `paseo-plugin.json` `build`:
+Paseo runs the four commands in `paseo-plugin.json` `build`:
 
 1. `npm ci --omit=dev --ignore-scripts` installs the locked runtime dependencies (`ghostty-webgpu`, `node-pty`) without lifecycle scripts.
 2. `npm rebuild node-pty` runs only `node-pty`'s own scripts. They select the prebuilt binary on Windows and macOS (and copy `conpty.dll` on Windows), or compile it on Linux. Linux needs Python 3, `make`, and a C++ compiler.
-3. `node scripts/embed-wasm.mjs` copies the `ghostty-webgpu` WebAssembly files into `client/ghostty-wasm-assets.ts` and guards the package's `import.meta.url` lookups, because Paseo bundles client code as CommonJS.
+3. `node scripts/prepare-pty.mjs` records the Node executable used for installation and restores execute permission on the macOS PTY helper. Electron builds of Paseo use that Node executable to run the native PTY module.
+4. `node scripts/embed-wasm.mjs` copies the `ghostty-webgpu` WebAssembly files into `client/ghostty-wasm-assets.ts` and guards the package's `import.meta.url` lookups, because Paseo bundles client code as CommonJS.
 
 ---
 
@@ -122,8 +123,8 @@ Paste an image from the clipboard, or drag files onto the terminal, and the plug
 Turn on **Settings -> Terminal -> Shell -> Open Paseo's Terminal button as Ghostty** and a terminal you start from Paseo (its Terminal button, the CLI, or the SDK: every request whose source is `client`) opens as a Ghostty tab instead. It is **off by default**.
 
 - **Never changed:** agent, script, and worktree terminals, any request whose environment has `PASEO_GHOSTTY_BYPASS=1`, and any terminal another plugin already wrapped.
-- **How it works:** Paseo's `terminal.create.before` hook cannot cancel a terminal, only rewrite its launch. The plugin runs the terminal through a one-line Node script (`process.execPath -e`, with `ELECTRON_RUN_AS_NODE=1`). The script sends a single-use random token to a private local endpoint (a Windows named pipe, or a unix socket in an owner-only temp directory) and exits `0` once the plugin accepts it. The plugin then offers the launch to the clients that have that workspace on screen, and one Ghostty tab claims it (first claim wins) and starts the shell with the original working directory, command, input, and environment.
-- **When it stays Paseo's terminal:** the plugin only wraps a terminal while a client that can show Ghostty (the desktop or web app, Paseo 0.18.3 or later) has that workspace's header on screen. If the endpoint cannot start, no client is watching, or the token is not accepted within 5 seconds, the script runs the original command in place, so the Paseo terminal works as usual.
+- **How it works:** Paseo's hook cannot cancel a terminal, only rewrite its launch. The plugin runs the terminal through a one-line Node script (`process.execPath -e`, with `ELECTRON_RUN_AS_NODE=1`). The script sends a single-use random token to a private local endpoint (a Windows named pipe, or a unix socket in an owner-only temp directory) and exits `0` once the plugin accepts it. The plugin then offers the launch to the clients that have that workspace on screen, and one Ghostty tab claims it (first claim wins) and starts the shell with the original working directory, command, input, and environment.
+- **When it stays Paseo's terminal:** the plugin only wraps a terminal while a client that can show Ghostty (the desktop or web app) has that workspace's header on screen. If the endpoint cannot start, no client is watching, or the token is not accepted within 5 seconds, the script runs the original command in place, so the Paseo terminal works as usual.
 - **Several clients:** every client with the workspace on screen opens a tab for the launch. Only the first to claim it keeps its tab. The others close theirs.
 - **Paseo's own tab:** the daemon tries to learn which Paseo terminal the launch replaced. When it can, a client closes that tab if Paseo still shows it after the script exits. When it cannot (the lookup times out, or several terminals appeared at once), the exited Paseo tab stays until you close it.
 - **Limits:** Paseo's own Terminal button keeps its xterm.js terminal on clients without the workspace on screen and on mobile. The takeover needs the workspace header (and its Ghostty header button) to be mounted, which is how the plugin knows a client can show the tab.

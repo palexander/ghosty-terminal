@@ -1,4 +1,6 @@
 /// <reference types="node" />
+import { spawn } from "node:child_process";
+import { EventEmitter } from "node:events";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir } from "node:os";
@@ -19,20 +21,24 @@ export interface Pty {
   kill(): void;
 }
 
-interface PtyModule {
-  spawn(
-    file: string,
-    args: string[],
-    options: {
-      name: string;
-      cols: number;
-      rows: number;
-      cwd: string;
-      env: Record<string, string>;
-      encoding: null;
-    },
-  ): Pty;
+interface PtyOptions {
+  name: string;
+  cols: number;
+  rows: number;
+  cwd: string;
+  env: Record<string, string>;
+  encoding: null;
 }
+
+interface PtyModule {
+  spawn(file: string, args: string[], options: PtyOptions): Pty;
+}
+
+type WorkerEvent =
+  | { type: "ready"; pid: number }
+  | { type: "data"; data: string; encoding: "utf8" | "base64" }
+  | { type: "exit"; exitCode: number }
+  | { type: "error"; message: string };
 
 const PLUGIN_ID = "paseo-ghostty-terminal";
 
@@ -70,20 +76,80 @@ function pluginDirectories(): string[] {
   return found;
 }
 
-let loaded: PtyModule | null = null;
-
-export function loadPty(): PtyModule {
-  if (loaded) return loaded;
-  const candidates = pluginDirectories();
-  for (const directory of candidates) {
-    if (!existsSync(path.join(directory, "node_modules", "node-pty", "package.json"))) continue;
-    const load = createRequire(path.join(directory, "package.json"));
-    loaded = load("node-pty") as PtyModule;
-    return loaded;
-  }
-  throw new Error(
-    `node-pty is not installed for ${PLUGIN_ID}. Run "npm install" in the plugin directory. Searched: ${candidates.join(", ") || "(none)"}`,
+/** Electron may enforce library validation or use a different native module ABI. */
+export async function spawnPty(file: string, args: string[], options: PtyOptions): Promise<Pty> {
+  const directory = pluginDirectories().find((candidate) =>
+    existsSync(path.join(candidate, "node_modules", "node-pty", "package.json")),
   );
+  if (!directory) throw new Error(`node-pty is not installed for ${PLUGIN_ID}. Run "npm install" in the plugin directory.`);
+  if (!process.versions.electron) {
+    const load = createRequire(path.join(directory, "package.json"));
+    return (load("node-pty") as PtyModule).spawn(file, args, options);
+  }
+
+  const node = readFileSync(path.join(directory, "node_modules", "node-pty", "ghosty-node-path"), "utf8");
+  const env = { ...process.env };
+  delete env.ELECTRON_RUN_AS_NODE;
+  const worker = spawn(node, [path.join(directory, "server", "pty-worker.cjs")], {
+    env,
+    // The bundled Electron and system Node can use different V8 serialization versions.
+    serialization: "json",
+    stdio: ["ignore", "ignore", "inherit", "ipc"],
+    windowsHide: true,
+  });
+  const events = new EventEmitter();
+  let running = false;
+  let ended = false;
+  const send = (message: object) => {
+    if (worker.connected) worker.send(message, () => {});
+  };
+  const exit = (exitCode: number) => {
+    if (ended) return;
+    ended = true;
+    events.emit("exit", { exitCode });
+  };
+  return await new Promise<Pty>((resolve, reject) => {
+    const fail = (error: Error) => {
+      clearTimeout(startup);
+      if (running) exit(1);
+      else reject(error);
+      if (worker.connected) worker.disconnect();
+    };
+    const startup = setTimeout(() => fail(new Error("Timed out starting the Ghosty PTY worker")), 10000);
+    worker.on("error", fail);
+    worker.on("exit", (code) => {
+      if (!running) fail(new Error(`Ghosty PTY worker exited before starting the shell (code ${code})`));
+      else exit(code ?? 1);
+    });
+    worker.on("message", (message: WorkerEvent) => {
+      switch (message.type) {
+        case "ready":
+          clearTimeout(startup);
+          running = true;
+          resolve({
+            pid: message.pid,
+            onData: (listener) => events.on("data", listener),
+            onExit: (listener) => events.on("exit", listener),
+            write: (data) => send({ type: "write", data }),
+            resize: (cols, rows) => send({ type: "resize", cols, rows }),
+            pause: () => send({ type: "pause" }),
+            resume: () => send({ type: "resume" }),
+            kill: () => send({ type: "kill" }),
+          });
+          break;
+        case "data":
+          events.emit("data", message.encoding === "base64" ? Buffer.from(message.data, "base64") : message.data);
+          break;
+        case "exit":
+          exit(message.exitCode);
+          break;
+        case "error":
+          fail(new Error(message.message));
+          break;
+      }
+    });
+    send({ type: "start", file, args, options });
+  });
 }
 
 export function shellEnvironment(): Record<string, string> {

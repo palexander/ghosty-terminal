@@ -3,6 +3,7 @@ import type {
   PluginAgentCommandContext,
   PluginClientContext,
   PluginNotificationOpenContext,
+  PluginWorkspaceLayout,
   PluginWorkspaceRowBadgeItemProps,
 } from "@getpaseo/plugin/client";
 import { WorkspaceRowBadge } from "@getpaseo/plugin/client/ui";
@@ -16,7 +17,6 @@ import {
   terminalSessionsStream,
 } from "../shared/terminal";
 import { GHOSTTY_ICON } from "./icon";
-import type { WorkspaceLayoutHandle } from "./open-file";
 
 const PANEL_ID = "terminal";
 const QUALIFIED_PANEL_ID = "paseo-ghostty-terminal/terminal";
@@ -25,10 +25,6 @@ const CAPTURE_LINES = 120;
 const MAX_LABEL = 24;
 
 type PluginCleanup = () => void;
-
-interface LayoutSource {
-  workspaceLayout?(workspaceId: string): WorkspaceLayoutHandle;
-}
 
 /** One live copy of the daemon's session list, shared by every badge and open panel. */
 interface SessionStore {
@@ -79,7 +75,7 @@ function stopWorkspaceWatcher(workspaceId: string): void {
   }
 }
 
-function checkClosedTabs(workspaceId: string, layout: WorkspaceLayoutHandle): void {
+function checkClosedTabs(workspaceId: string, layout: PluginWorkspaceLayout): void {
   const watcher = tabWatchers.get(workspaceId);
   if (!watcher || watcher.tabs.size === 0) return;
   let openIds: Set<string>;
@@ -105,8 +101,7 @@ function checkClosedTabs(workspaceId: string, layout: WorkspaceLayoutHandle): vo
  */
 export function trackGhosttyTab(workspaceId: string, tabId: string, sessionId: string): () => void {
   if (!activeClient || !workspaceId || !tabId || !sessionId) return () => {};
-  const layout = (activeClient as unknown as LayoutSource).workspaceLayout?.(workspaceId);
-  if (!layout || typeof layout.subscribe !== "function") return () => {};
+  const layout = activeClient.workspaceLayout(workspaceId);
 
   let watcher = tabWatchers.get(workspaceId);
   if (!watcher) {
@@ -190,11 +185,7 @@ function createBadge(store: SessionStore) {
 
 /** Reveals a Ghostty tab in the workspace, opening one only when none exists. */
 function revealTerminal(client: PluginClientContext, workspaceId: string): void {
-  const layout = (client as unknown as LayoutSource).workspaceLayout?.(workspaceId);
-  if (!layout) {
-    client.openPanel(PANEL_ID, { workspaceId, location: "workspace" });
-    return;
-  }
+  const layout = client.workspaceLayout(workspaceId);
   const existing = layout.get().tabs.some((tab) => tab.panelId === QUALIFIED_PANEL_ID);
   layout.open({ panelId: PANEL_ID }, { intent: existing ? "reveal" : "new" });
 }
