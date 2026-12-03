@@ -114,7 +114,7 @@ function Subscriber({ workspaceId, layout }: { workspaceId: string; layout: Plug
 export function TakeoverWatch({ workspaceId }: { workspaceId: string }) {
   const settings = useSettings(terminalSettings);
   const layout = useWorkspaceLayout(workspaceId);
-  const enabled = settings.status === "ready" && settings.values.showHeaderButton && settings.values.takeoverPaseoTerminal;
+  const enabled = settings.status === "ready" && settings.values.takeoverPaseoTerminal;
   // The Ghostty panel renders on the web platform only.
   if (!enabled || Platform.OS !== "web") return null;
   return <Subscriber workspaceId={workspaceId} layout={layout} />;

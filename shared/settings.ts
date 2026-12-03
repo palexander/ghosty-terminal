@@ -1,4 +1,4 @@
-import { defineSettings, defineSubscription } from "@getpaseo/plugin";
+import { defineSettings } from "@getpaseo/plugin";
 import { z } from "zod";
 
 /**
@@ -19,7 +19,6 @@ export const terminalSettings = defineSettings({
     shell: z.string().default(""),
     customCommand: z.string().default(""),
     shellArgs: z.string().default(""),
-    showHeaderButton: z.boolean().default(true),
     /** Open a Ghostty tab automatically the first time a workspace is shown on this client. Off by default. */
     autoOpen: z.boolean().default(false),
     fontFamily: z.string().default(""),
@@ -47,10 +46,3 @@ export const terminalSettings = defineSettings({
 });
 
 export type TerminalSettings = z.infer<typeof terminalSettings.schema>;
-
-/** Keeps the workspace header launcher in sync even while the button itself is hidden. */
-export const headerButtonVisibility = defineSubscription({
-  name: "ghostty.header.visible",
-  input: z.object({}),
-  event: z.boolean(),
-});
