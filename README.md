@@ -87,7 +87,7 @@ Paseo runs the four commands in `paseo-plugin.json` `build`:
 
 1. `npm ci --omit=dev --ignore-scripts` installs the locked runtime dependencies (`ghostty-webgpu`, `node-pty`) without lifecycle scripts.
 2. `npm rebuild node-pty` runs only `node-pty`'s own scripts. They select the prebuilt binary on Windows and macOS (and copy `conpty.dll` on Windows), or compile it on Linux. Linux needs Python 3, `make`, and a C++ compiler.
-3. `node scripts/prepare-pty.mjs` records the Node executable used for installation and restores execute permission on the macOS PTY helper. Electron builds of Paseo use that Node executable to run the native PTY module.
+3. `node scripts/prepare-pty.mjs` records the Node executable used for installation and restores execute permission on the macOS PTY helper. Electron builds of Paseo try that Node executable first. If it cannot load the native PTY module, Ghosty tries the Node executable on the daemon’s PATH.
 4. `node scripts/embed-wasm.mjs` copies the `ghostty-webgpu` WebAssembly files into `client/ghostty-wasm-assets.ts` and guards the package's `import.meta.url` lookups, because Paseo bundles client code as CommonJS.
 
 ---

@@ -1,4 +1,5 @@
-// Run the native addon with the same Node executable that installed it.
+// Load the native addon before the parent commits to starting a shell.
+let nodePty;
 let pty;
 let paused = false;
 let blocked = false;
@@ -21,8 +22,11 @@ function send(message, callback = () => {}) {
 
 process.on("message", (message) => {
   try {
-    if (message.type === "start") {
-      pty = require("node-pty").spawn(message.file, message.args, message.options);
+    if (message.type === "load") {
+      nodePty = require("node-pty");
+      send({ type: "loaded" });
+    } else if (message.type === "start") {
+      pty = nodePty.spawn(message.file, message.args, message.options);
       send({ type: "ready", pid: pty.pid });
       pty.onData((data) => {
         const event = typeof data === "string"

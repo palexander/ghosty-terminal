@@ -35,6 +35,7 @@ interface PtyModule {
 }
 
 type WorkerEvent =
+  | { type: "loaded" }
   | { type: "ready"; pid: number }
   | { type: "data"; data: string; encoding: "utf8" | "base64" }
   | { type: "exit"; exitCode: number }
@@ -76,7 +77,16 @@ function pluginDirectories(): string[] {
   return found;
 }
 
-/** Electron may enforce library validation or use a different native module ABI. */
+class PtyRuntimeUnavailableError extends Error {}
+
+function installedNode(directory: string): string | undefined {
+  try {
+    return readFileSync(path.join(directory, "node_modules", "node-pty", "ghosty-node-path"), "utf8").trim() || undefined;
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code !== "ENOENT") throw cause;
+  }
+}
+
 export async function spawnPty(file: string, args: string[], options: PtyOptions): Promise<Pty> {
   const directory = pluginDirectories().find((candidate) =>
     existsSync(path.join(candidate, "node_modules", "node-pty", "package.json")),
@@ -87,7 +97,28 @@ export async function spawnPty(file: string, args: string[], options: PtyOptions
     return (load("node-pty") as PtyModule).spawn(file, args, options);
   }
 
-  const node = readFileSync(path.join(directory, "node_modules", "node-pty", "ghosty-node-path"), "utf8");
+  // Electron may enforce library validation or use a different native module ABI.
+  const recorded = installedNode(directory);
+  const runtimes = recorded ? [recorded, "node"] : ["node"];
+  const failures: string[] = [];
+  for (const node of runtimes) {
+    try {
+      return await spawnPtyWorker(node, directory, file, args, options);
+    } catch (cause) {
+      if (!(cause instanceof PtyRuntimeUnavailableError)) throw cause;
+      failures.push(`${node}: ${cause.message}`);
+    }
+  }
+  throw new Error(`Ghosty could not load node-pty with an available Node runtime. Rebuild or reinstall Ghosty Terminal with the current Node. ${failures.join("; ")}`);
+}
+
+async function spawnPtyWorker(
+  node: string,
+  directory: string,
+  file: string,
+  args: string[],
+  options: PtyOptions,
+): Promise<Pty> {
   const env = { ...process.env };
   delete env.ELECTRON_RUN_AS_NODE;
   const worker = spawn(node, [path.join(directory, "server", "pty-worker.cjs")], {
@@ -98,7 +129,9 @@ export async function spawnPty(file: string, args: string[], options: PtyOptions
     windowsHide: true,
   });
   const events = new EventEmitter();
+  let shellRequested = false;
   let running = false;
+  let failed = false;
   let ended = false;
   const send = (message: object) => {
     if (worker.connected) worker.send(message, () => {});
@@ -110,10 +143,13 @@ export async function spawnPty(file: string, args: string[], options: PtyOptions
   };
   return await new Promise<Pty>((resolve, reject) => {
     const fail = (error: Error) => {
+      if (failed) return;
+      failed = true;
       clearTimeout(startup);
       if (running) exit(1);
-      else reject(error);
+      else reject(shellRequested ? error : new PtyRuntimeUnavailableError(error.message, { cause: error }));
       if (worker.connected) worker.disconnect();
+      if (!shellRequested) worker.kill();
     };
     const startup = setTimeout(() => fail(new Error("Timed out starting the Ghosty PTY worker")), 10000);
     worker.on("error", fail);
@@ -122,7 +158,13 @@ export async function spawnPty(file: string, args: string[], options: PtyOptions
       else exit(code ?? 1);
     });
     worker.on("message", (message: WorkerEvent) => {
+      if (failed) return;
       switch (message.type) {
+        case "loaded":
+          // Once the shell is requested, retrying could run the user's command twice.
+          shellRequested = true;
+          send({ type: "start", file, args, options });
+          break;
         case "ready":
           clearTimeout(startup);
           running = true;
@@ -148,7 +190,7 @@ export async function spawnPty(file: string, args: string[], options: PtyOptions
           break;
       }
     });
-    send({ type: "start", file, args, options });
+    send({ type: "load" });
   });
 }
 
